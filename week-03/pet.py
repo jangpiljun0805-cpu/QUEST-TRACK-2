@@ -2,7 +2,8 @@
 
 화면 오른쪽 아래에 테두리 없는 투명 창으로 고양이를 띄운다.
 - 키를 누를 때마다 오른발·왼발을 번갈아 흔든다.
-- 최근 1초 동안 5번 이상 누르면 두 발 번쩍, 5초 동안 안 누르면 졸기.
+- 최근 1초 동안 5번 이상 누르면 두 발 번쩍과 발 흔들기를 번갈아 보여 준다.
+- 5초 동안 안 누르면 졸기.
 - 마우스 왼쪽 버튼으로 끌면 옮겨진다.
 - 오른쪽 클릭 → "종료" 로 끈다.
 
@@ -118,7 +119,9 @@ class PetWindow(QWidget):
         while self._recent and now - self._recent[0] > FAST_WINDOW:
             self._recent.popleft()
 
-        if len(self._recent) >= FAST_COUNT:
+        # 빠를 때: 두 발 → 오른발 → 두 발 → 왼발 … (누를 때마다 바뀐다)
+        # 느릴 때: 오른발 → 왼발 → 오른발 …
+        if len(self._recent) >= FAST_COUNT and self.pose != "both":
             self.set_pose("both")
         else:
             self.set_pose(self._next_paw)
