@@ -7,6 +7,7 @@
 - 마우스 왼쪽 버튼으로 끌면 옮겨진다.
 - 오른쪽 클릭 → "종료" 로 끈다.
 - 고양이 아래에 오늘 누른 횟수와 전체 누른 횟수를 보여 주고 저장한다.
+- 오른쪽 클릭 → "컴퓨터 켤 때 자동 실행" 을 체크하면 로그인할 때 저절로 켜진다.
 
 개인정보: 어떤 키를 눌렀는지는 받자마자 버린다. "눌렸다"는 사실만 쓴다.
 저장 파일(%APPDATA%\\cat-pet\\count.json)에는 날짜·오늘 횟수·전체 횟수만 들어간다.
@@ -18,13 +19,14 @@ import json
 import os
 import sys
 import time
+import winreg
 from collections import deque
 from pathlib import Path
 
 from pynput import keyboard
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import QApplication, QLabel, QMenu, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QVBoxLayout, QWidget
 
 CAT_SIZE = 200      # 고양이 그림이 들어갈 네모 한 변(픽셀)
 MARGIN = 16         # 화면 가장자리에서 띄울 거리
@@ -128,6 +130,43 @@ class KeyWatcher(QObject):
 
     def stop(self):
         self._listener.stop()
+
+
+# ── 컴퓨터 켤 때 자동 실행 ──
+# 내 계정의 시작 프로그램 목록(HKCU\...\Run)에 CatPet 이라는 이름으로 명령을 적는다.
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_NAME = "CatPet"
+
+
+def autostart_command():
+    """지금 켜져 있는 펫을 다시 켜는 명령. exe 면 exe 경로, 아니면 pythonw + pet.py."""
+    if getattr(sys, "frozen", False):
+        return f'"{Path(sys.executable).resolve()}"'
+    exe = Path(sys.executable).resolve()
+    pythonw = exe.with_name("pythonw.exe")      # 콘솔 창 없는 python
+    if pythonw.exists():
+        exe = pythonw
+    return f'"{exe}" "{Path(__file__).resolve()}"'
+
+
+def autostart_enabled():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            winreg.QueryValueEx(key, RUN_NAME)
+        return True
+    except OSError:
+        return False
+
+
+def set_autostart(on):
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+        if on:
+            winreg.SetValueEx(key, RUN_NAME, 0, winreg.REG_SZ, autostart_command())
+        else:
+            try:
+                winreg.DeleteValue(key, RUN_NAME)
+            except FileNotFoundError:
+                pass
 
 
 def asset_dir():
@@ -256,8 +295,19 @@ class PetWindow(QWidget):
     # ── 오른쪽 클릭 메뉴 ──
     def contextMenuEvent(self, event):
         menu = QMenu(self)
+        auto = menu.addAction("컴퓨터 켤 때 자동 실행")
+        auto.setCheckable(True)
+        auto.setChecked(autostart_enabled())     # 열 때마다 실제 등록 상태로 맞춘다
+        auto.toggled.connect(self._toggle_autostart)
+        menu.addSeparator()
         menu.addAction("종료", QApplication.instance().quit)
         menu.exec(event.globalPos())
+
+    def _toggle_autostart(self, on):
+        try:
+            set_autostart(on)
+        except OSError as e:
+            QMessageBox.warning(self, "고양이 펫", f"자동 실행 설정을 못 바꿨어요.\n{e}")
 
 
 def main():
